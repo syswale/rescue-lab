@@ -2,6 +2,20 @@
 
 A small Python web server run as a systemd service on Ubuntu (WSL2), broken on purpose in three ways and recovered using evidence instead of guesswork.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    client([curl / healthcheck.sh]) -->|":8080"| svc
+    subgraph host["Ubuntu (WSL2)"]
+        systemd[["systemd<br/>Restart=on-failure, RestartSec=3"]] -->|starts and supervises| svc["rescue-lab service<br/>Python web server<br/>runs as user rescue"]
+        svc -->|reads| www[("/opt/rescue-lab/www")]
+        svc -->|stdout / stderr| journal[(journald)]
+    end
+```
+
+The three faults hit three different layers: **the process** (stopped), **file permissions** (unreadable web root) and **the network port** (taken by another process). Each one looks different to `healthcheck.sh`, `systemctl`, `journalctl` and `ss`, as the table below shows.
+
 ## Contents
 
 | File | Purpose |
@@ -48,6 +62,15 @@ Recovery of each was verified with `./healthcheck.sh` returning three `[OK]` and
 
 ### Self-healing test
 After setting `Restart=on-failure`, the process was killed with `kill -9`. systemd restarted it within seconds (PID 1322 became 1341) and the health check passed. A manual `systemctl stop` does not trigger a restart.
+
+## Evidence
+
+| | |
+|---|---|
+| **1. Service stopped** ![service stopped](evidence/service_stopped.png) | **2. Permission fault** ![permissions](evidence/permissions.png) |
+| **3. Port conflict** ![port conflict](evidence/port-conflict.png) | **Self-healing: `kill -9`, then systemd restarts it** ![restart test](evidence/restart_test.png) |
+
+The full incident runbook, with a triage table, fixes and escalation rules, is in [runbook.md](runbook.md).
 
 ## Lessons
 
